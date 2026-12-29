@@ -14,6 +14,7 @@ from aiogram.filters import Command, CommandStart
 from aiogram.types import Message
 from dotenv import load_dotenv
 from PlayerokAPI import Account, EventType, ItemDealDirection
+from ui import register_ui
 
 load_dotenv()
 
