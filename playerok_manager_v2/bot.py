@@ -243,6 +243,18 @@ async def main() -> None:
     init_db()
     bot = Bot(BOT_TOKEN)
     dp = Dispatcher()
+    register_ui(dp, {
+    "ADMIN_ID": ADMIN_ID,
+    "admin_only": admin_only,
+    "connect_db": connect_db,
+    "setting": setting,
+    "set_setting": set_setting,
+    "safe_text": safe_text,
+    "enum_value": enum_value,
+    "now_iso": now_iso,
+    "deliver_paid_deal": deliver_paid_deal,
+    "ItemDealDirection": ItemDealDirection,
+})
 
     @dp.message(CommandStart())
     async def start(message: Message) -> None:
