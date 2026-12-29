@@ -656,7 +656,11 @@ def register_ui(dp: Dispatcher, ctx: dict[str, Any]) -> None:
                 if state.get("obtaining_type"):
                     create_kwargs["obtaining_type_id"] = state["obtaining_type"].id
                 if state.get("option_values"):
-                    create_kwargs["options"] = state["option_values"]
+                    # ItemsMethods.create() does not accept `options`.
+                    # Category attributes are passed inside CreateItemInput.fields.
+                    create_kwargs["fields"] = {
+                        "attributes": dict(state["option_values"])
+                    }
                 item = await acc.items.create(**create_kwargs)
                 drafts[user_id] = item.id
                 pending.pop(user_id, None)
