@@ -1,11 +1,10 @@
-from io import BytesIO
-from PlayerokAPI.transport import Upload
 from __future__ import annotations
 
 import logging
 from decimal import Decimal, InvalidOperation
 from contextlib import closing
 from typing import Any
+from io import BytesIO
 
 from aiogram import Dispatcher
 from aiogram.filters import Command
@@ -17,6 +16,8 @@ from aiogram.types import (
     InlineKeyboardMarkup,
     InlineKeyboardButton,
 )
+
+from PlayerokAPI.transport import Upload
 
 log = logging.getLogger("playerok_manager.ui")
 
