@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 import logging
 from contextlib import closing
 from decimal import Decimal, InvalidOperation
@@ -106,8 +107,9 @@ def register_ui(dp: Dispatcher, ctx: dict[str, Any]) -> None:
                 limits += f"\nМинимум символов: {minimum}"
             if maximum is not None:
                 limits += f"\nМаксимум символов: {maximum}"
-        required = bool(_value(field, "required", False))
-        suffix = "" if required else "\nПоле необязательное — отправь «-», чтобы пропустить."
+        # Playerok may require values even when its metadata says required=False.
+        # Therefore every ITEM_DATA field is collected and cannot be skipped.
+        suffix = "\nЭто поле тоже нужно заполнить для создания объявления."
         state["step"] = "item_field"
         await message.answer(
             f"🔐 <b>{_safe_label(label)}</b>\n\n"
@@ -198,18 +200,83 @@ def register_ui(dp: Dispatcher, ctx: dict[str, Any]) -> None:
             })
         return result
 
+    async def fetch_all_seller_fields(acc: Any, category_id: str, obtaining_type_id: str | None) -> list[Any]:
+        """Fetch every ITEM_DATA page for the selected category/obtaining method."""
+        method = acc.games.data_fields
+        try:
+            parameters = inspect.signature(method).parameters
+        except (TypeError, ValueError):
+            parameters = {}
+
+        collected: list[Any] = []
+        seen_ids: set[str] = set()
+        cursor: str | None = None
+
+        for _ in range(100):
+            kwargs: dict[str, Any] = {}
+            if "obtaining_type_id" in parameters or not parameters:
+                kwargs["obtaining_type_id"] = obtaining_type_id
+            if "type" in parameters or not parameters:
+                kwargs["type"] = "ITEM_DATA"
+            if "count" in parameters:
+                kwargs["count"] = 24
+            elif "first" in parameters:
+                kwargs["first"] = 24
+            if cursor:
+                if "after_cursor" in parameters:
+                    kwargs["after_cursor"] = cursor
+                elif "after" in parameters:
+                    kwargs["after"] = cursor
+                else:
+                    raise RuntimeError(
+                        "Playerok вернул следующую страницу полей, но установленная версия "
+                        "PlayerokAPI не поддерживает передачу курсора. Обнови PlayerokAPI."
+                    )
+
+            if "category_id" in parameters:
+                kwargs["category_id"] = category_id
+                page = await method(**kwargs)
+            else:
+                page = await method(category_id, **kwargs)
+
+            # Page из PlayerokAPI обычно итерируемая; поддерживаем также модели со списком data_fields.
+            page_items = getattr(page, "data_fields", None)
+            if page_items is None:
+                page_items = list(page or [])
+            for field in page_items:
+                field_id = _value(field, "id")
+                if field_id is None:
+                    continue
+                key = str(field_id)
+                if key not in seen_ids:
+                    seen_ids.add(key)
+                    collected.append(field)
+
+            page_info = _value(page, "page_info")
+            has_next = _value(page, "has_next_page", _value(page_info, "has_next_page", False))
+            next_cursor = _value(page, "end_cursor", _value(page_info, "end_cursor"))
+            if not has_next:
+                break
+            if not next_cursor or next_cursor == cursor:
+                raise RuntimeError("Playerok сообщил о следующих полях, но не вернул корректный курсор страницы.")
+            cursor = str(next_cursor)
+        else:
+            raise RuntimeError("Превышен лимит страниц полей Playerok (100).")
+
+        return collected
+
     async def load_category_requirements(message: Message, acc: Any, user_id: int) -> None:
         state = pending[user_id]
         category = state["category"]
         obtaining = state.get("obtaining_type")
         try:
-            # Request every seller-side field, including optional fields. Never request OBTAINING_DATA.
-            page = await acc.games.data_fields(
-                category.id,
-                obtaining_type_id=obtaining.id if obtaining else None,
-                type="ITEM_DATA",
+            # ITEM_DATA — только данные продавца. OBTAINING_DATA оставляем покупателю.
+            # Загружаем все страницы, не отбрасывая hidden и required=False.
+            item_fields = await fetch_all_seller_fields(
+                acc,
+                str(category.id),
+                str(obtaining.id) if obtaining else None,
             )
-            item_fields = [f for f in list(page) if not _value(f, "hidden", False)]
             item_fields.sort(key=lambda f: _value(f, "sequence", 0) or 0)
             state["item_fields"] = item_fields
             state["item_field_values"] = {}
@@ -218,12 +285,16 @@ def register_ui(dp: Dispatcher, ctx: dict[str, Any]) -> None:
             state["option_values"] = {}
             state["option_index"] = 0
             if item_fields:
+                await message.answer(
+                    f"Playerok вернул {len(item_fields)} полей продавца. Бот запросит каждое из них, включая необязательные.",
+                    reply_markup=CANCEL_KEYBOARD,
+                )
                 await ask_next_item_field(message, user_id)
             else:
                 await ask_next_option(message, user_id)
         except Exception as exc:
             log.exception("Category requirements lookup failed")
-            await show_error(message, f"Не удалось загрузить поля категории: {exc}")
+            await show_error(message, f"Не удалось загрузить все поля категории: {exc}")
 
     async def show_preview(message: Message, user_id: int) -> None:
         state = pending[user_id]
@@ -232,7 +303,8 @@ def register_ui(dp: Dispatcher, ctx: dict[str, Any]) -> None:
         for field in state.get("item_fields", []):
             value = state["item_field_values"].get(str(field.id), "")
             if value:
-                field_lines.append(f"• {_safe_label(_value(field, 'label'))}: {ctx['safe_text'](value, 180)}")
+                shown_value = "••••••" if _value(field, "hidden", False) else ctx["safe_text"](value, 180)
+                field_lines.append(f"• {_safe_label(_value(field, 'label'))}: {shown_value}")
         option_lines = []
         for group in state.get("option_groups", []):
             value = state["option_values"].get(group["field"])
@@ -791,13 +863,8 @@ def register_ui(dp: Dispatcher, ctx: dict[str, Any]) -> None:
         if step == "item_field":
             index = state["item_field_index"]
             field = state["item_fields"][index]
-            required = bool(_value(field, "required", False))
-            if value == "-" and not required:
-                state["item_field_index"] += 1
-                await ask_next_item_field(message, user_id)
-                return
-            if value == "-" and required:
-                await message.answer("Это обязательное поле. Введи значение.")
+            if value == "-":
+                await message.answer("Это поле нельзя пропустить. Playerok может требовать даже поля с отметкой «необязательно».")
                 return
             validation = _value(field, "validation")
             if validation:
