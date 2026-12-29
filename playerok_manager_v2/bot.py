@@ -257,38 +257,38 @@ async def main() -> None:
 })
 
     @dp.message(CommandStart())
-async def start(message: Message) -> None:
-    if not await deny_unless_admin(message):
-        return
+    async def start(message: Message) -> None:
+        if not await deny_unless_admin(message):
+            return
 
-    await message.answer(
-        "🎮 PLAYEROK MANAGER\n\n"
-        "Панель управления аккаунтом Playerok.\n"
-        "Все основные действия доступны через кнопки снизу.",
-        reply_markup=ReplyKeyboardMarkup(
-            keyboard=[
-                [
-                    KeyboardButton(text="📦 Заказы"),
-                    KeyboardButton(text="💬 Чаты"),
+        await message.answer(
+            "🎮 PLAYEROK MANAGER\n\n"
+            "Панель управления аккаунтом Playerok.\n"
+            "Все основные действия доступны через кнопки снизу.",
+            reply_markup=ReplyKeyboardMarkup(
+                keyboard=[
+                    [
+                        KeyboardButton(text="📦 Заказы"),
+                        KeyboardButton(text="💬 Чаты"),
+                    ],
+                    [
+                        KeyboardButton(text="🛍 Мои товары"),
+                        KeyboardButton(text="➕ Создать товар"),
+                    ],
+                    [
+                        KeyboardButton(text="📊 Статистика"),
+                        KeyboardButton(text="📦 Склад"),
+                    ],
+                    [
+                        KeyboardButton(text="🤖 Автоматизация"),
+                        KeyboardButton(text="⚙️ Настройки"),
+                    ],
                 ],
-                [
-                    KeyboardButton(text="🛍 Мои товары"),
-                    KeyboardButton(text="➕ Создать товар"),
-                ],
-                [
-                    KeyboardButton(text="📊 Статистика"),
-                    KeyboardButton(text="📦 Склад"),
-                ],
-                [
-                    KeyboardButton(text="🤖 Автоматизация"),
-                    KeyboardButton(text="⚙️ Настройки"),
-                ],
-            ],
-            resize_keyboard=True,
-            is_persistent=True,
-            input_field_placeholder="Выбери нужное действие",
-        ),
-    )
+                resize_keyboard=True,
+                is_persistent=True,
+                input_field_placeholder="Выбери нужное действие",
+            ),
+        )
 
     @dp.message(Command("help"))
     async def help_command(message: Message) -> None:
