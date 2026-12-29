@@ -555,62 +555,68 @@ def register_ui(dp: Dispatcher, ctx: dict[str, Any]) -> None:
             ]),
         )
 
-        @dp.message(
-            lambda m: bool(
-                m.from_user
-                and m.from_user.id in pending
-                and m.photo
-            )
+        
+
+    @dp.message(
+        lambda m: bool(
+            m.from_user
+            and m.from_user.id in pending
+            and m.photo
         )
-        async def wizard_photo(message: Message) -> None:
-            user_id = message.from_user.id
+    )
+    async def wizard_photo(message: Message) -> None:
+        user_id = message.from_user.id
 
-            if not is_admin(user_id):
-                return
+        if not is_admin(user_id):
+            return
 
-            state = pending.get(user_id)
-            if not state or state.get("step") != "photos":
-                return
+        state = pending.get(user_id)
+        if not state or state.get("step") != "photos":
+            return
 
-            photos = state.setdefault("photos", [])
+        photos = state.setdefault("photos", [])
 
-            if len(photos) >= 10:
-                await message.answer("Можно добавить не более 10 фотографий.")
-                return
+        if len(photos) >= 10:
+            await message.answer("Можно добавить не более 10 фотографий.")
+            return
 
-            photo = message.photo[-1]
+        photo = message.photo[-1]
 
-            try:
-                file = await message.bot.get_file(photo.file_id)
-                buffer = BytesIO()
+        try:
+            file = await message.bot.get_file(photo.file_id)
+            buffer = BytesIO()
 
-                await message.bot.download_file(
-                    file.file_path,
-                    destination=buffer,
-                )
+            await message.bot.download_file(
+                file.file_path,
+                destination=buffer,
+            )
 
-                content = buffer.getvalue()
-                if not content:
-                    await message.answer("Не удалось загрузить фотографию. Попробуй ещё раз.")
-                    return
-
-                photos.append(
-                    Upload(
-                        content=content,
-                        filename=f"photo_{len(photos) + 1}.jpg",
-                        content_type="image/jpeg",
-                    )
-                )
-
+            content = buffer.getvalue()
+            if not content:
                 await message.answer(
-                    f"Фото добавлено: {len(photos)}/10\n"
-                    "Можешь отправить ещё фотографии или нажать «Готово»."
+                    "Не удалось загрузить фотографию. Попробуй ещё раз."
                 )
+                return
 
-            except Exception:
-                log.exception("Photo download failed")
-                await message.answer("Не удалось загрузить фотографию. Попробуй ещё раз.")
+            photos.append(
+                Upload(
+                    content=content,
+                    filename=f"photo_{len(photos) + 1}.jpg",
+                    content_type="image/jpeg",
+                )
+            )
 
+            await message.answer(
+                f"Фото добавлено: {len(photos)}/10\n"
+                "Можешь отправить ещё фотографии или нажать «Готово»."
+            )
+
+        except Exception:
+            log.exception("Photo download failed")
+            await message.answer(
+                "Не удалось загрузить фотографию. Попробуй ещё раз."
+            )
+    
     @dp.callback_query(lambda q: bool(q.data and q.data.startswith("ui:")))
     async def callback_handler(query: CallbackQuery, acc: Any) -> None:
         if not is_admin(query.from_user.id):
