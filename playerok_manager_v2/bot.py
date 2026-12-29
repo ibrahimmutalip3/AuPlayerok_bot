@@ -11,7 +11,7 @@ from typing import Any
 
 from aiogram import Bot, Dispatcher
 from aiogram.filters import Command, CommandStart
-from aiogram.types import Message
+from aiogram.types import Message, ReplyKeyboardMarkup, KeyboardButton
 from dotenv import load_dotenv
 from PlayerokAPI import Account, EventType, ItemDealDirection
 from ui import register_ui
@@ -257,35 +257,38 @@ async def main() -> None:
 })
 
     @dp.message(CommandStart())
-    async def start(message: Message) -> None:
-        if not await deny_unless_admin(message):
-            return
-        await message.answer(
-            "Playerok Manager v2\n\n"
-            "/status — подключение и профиль\n"
-            "/orders — последние продажи\n"
-            "/chats — последние чаты\n"
-            "/reply CHAT_ID текст — ответ покупателю\n\n"
-            "АВТОМАТИЗАЦИЯ\n"
-            "/autodelivery on|off — автовыдача из склада\n"
-            "/autoreply on|off — автоответчик по правилам\n"
-            "/rule_add слово|ответ — добавить правило\n"
-            "/rule_list — список правил\n"
-            "/rule_del ID — удалить правило\n\n"
-            "СКЛАД\n"
-            "/addstock ITEM_ID текст — добавить единицу\n"
-            "/stock — остатки\n"
-            "/deliver DEAL_ID — ручная выдача\n\n"
-            "ОБЪЯВЛЕНИЯ\n"
-            "/item ID — посмотреть объявление\n"
-            "/item_edit ID JSON — изменить поля объявления\n"
-            "/item_pause ID — снять с продажи\n"
-            "/item_resume ID — вернуть в продажу\n"
-            "/item_delete ID — удалить объявление (необратимо)\n"
-            "/item_create CATEGORY_ID | PRICE | NAME | DESCRIPTION — создать и опубликовать\n"
-            "/help — подробная справка\n\n"
-            "Все опасные действия доступны только администратору."
-        )
+async def start(message: Message) -> None:
+    if not await deny_unless_admin(message):
+        return
+
+    await message.answer(
+        "🎮 PLAYEROK MANAGER\n\n"
+        "Панель управления аккаунтом Playerok.\n"
+        "Все основные действия доступны через кнопки снизу.",
+        reply_markup=ReplyKeyboardMarkup(
+            keyboard=[
+                [
+                    KeyboardButton(text="📦 Заказы"),
+                    KeyboardButton(text="💬 Чаты"),
+                ],
+                [
+                    KeyboardButton(text="🛍 Мои товары"),
+                    KeyboardButton(text="➕ Создать товар"),
+                ],
+                [
+                    KeyboardButton(text="📊 Статистика"),
+                    KeyboardButton(text="📦 Склад"),
+                ],
+                [
+                    KeyboardButton(text="🤖 Автоматизация"),
+                    KeyboardButton(text="⚙️ Настройки"),
+                ],
+            ],
+            resize_keyboard=True,
+            is_persistent=True,
+            input_field_placeholder="Выбери нужное действие",
+        ),
+    )
 
     @dp.message(Command("help"))
     async def help_command(message: Message) -> None:
