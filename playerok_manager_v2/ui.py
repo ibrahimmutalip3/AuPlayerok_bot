@@ -1,4 +1,5 @@
-
+from io import BytesIO
+from PlayerokAPI.transport import Upload
 from __future__ import annotations
 
 import logging
@@ -553,6 +554,62 @@ def register_ui(dp: Dispatcher, ctx: dict[str, Any]) -> None:
             ]),
         )
 
+        @dp.message(
+            lambda m: bool(
+                m.from_user
+                and m.from_user.id in pending
+                and m.photo
+            )
+        )
+        async def wizard_photo(message: Message) -> None:
+            user_id = message.from_user.id
+
+            if not is_admin(user_id):
+                return
+
+            state = pending.get(user_id)
+            if not state or state.get("step") != "photos":
+                return
+
+            photos = state.setdefault("photos", [])
+
+            if len(photos) >= 10:
+                await message.answer("Можно добавить не более 10 фотографий.")
+                return
+
+            photo = message.photo[-1]
+
+            try:
+                file = await message.bot.get_file(photo.file_id)
+                buffer = BytesIO()
+
+                await message.bot.download_file(
+                    file.file_path,
+                    destination=buffer,
+                )
+
+                content = buffer.getvalue()
+                if not content:
+                    await message.answer("Не удалось загрузить фотографию. Попробуй ещё раз.")
+                    return
+
+                photos.append(
+                    Upload(
+                        content=content,
+                        filename=f"photo_{len(photos) + 1}.jpg",
+                        content_type="image/jpeg",
+                    )
+                )
+
+                await message.answer(
+                    f"Фото добавлено: {len(photos)}/10\n"
+                    "Можешь отправить ещё фотографии или нажать «Готово»."
+                )
+
+            except Exception:
+                log.exception("Photo download failed")
+                await message.answer("Не удалось загрузить фотографию. Попробуй ещё раз.")
+
     @dp.callback_query(lambda q: bool(q.data and q.data.startswith("ui:")))
     async def callback_handler(query: CallbackQuery, acc: Any) -> None:
         if not is_admin(query.from_user.id):
@@ -598,6 +655,25 @@ def register_ui(dp: Dispatcher, ctx: dict[str, Any]) -> None:
             await load_item_fields(query.message, acc, query.from_user.id)
             return
 
+        if action == "photos_done":
+            user_id = query.from_user.id
+            state = pending.get(user_id)
+
+            if not state or state.get("step") != "photos":
+                await query.answer("Шаг создания объявления устарел.", show_alert=True)
+                return
+
+            if not state.get("photos"):
+                await query.answer(
+                    "Сначала отправь хотя бы одну фотографию.",
+                    show_alert=True,
+                )
+                return
+
+            await query.answer("Фотографии сохранены.")
+            await show_preview(query.message, user_id)
+            return
+
         if action == "create_draft":
             user_id = query.from_user.id
             state = pending.get(user_id)
@@ -618,6 +694,7 @@ def register_ui(dp: Dispatcher, ctx: dict[str, Any]) -> None:
                         if state.get("obtaining_type") else None
                     ),
                     data_fields=state.get("field_values") or None,
+                    attachments=state["photos"],
                 )
                 drafts[user_id] = item.id
                 pending.pop(user_id, None)
@@ -867,8 +944,22 @@ def register_ui(dp: Dispatcher, ctx: dict[str, Any]) -> None:
                 return
 
             state["price"] = format(price, "f")
-            await show_preview(message, user_id)
+            state["photos"] = []
+            state["step"] = "photos"
+
+            await message.answer(
+                "🖼 <b>Фотографии объявления</b>\n\n"
+                "Отправь хотя бы одну фотографию товара.\n"
+                "Можно добавить до 10 фотографий.\n\n"
+                "Когда закончишь, нажми «Готово».",
+                parse_mode="HTML",
+                reply_markup=inline([
+                    [("✅ Готово", "ui:photos_done")],
+                    [("❌ Отмена", "ui:cancel")],
+                ]),
+            )
             return
+            
 
         await message.answer(
             "Неизвестный шаг. Нажми «❌ Отмена» и начни заново.",
